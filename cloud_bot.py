@@ -2,8 +2,10 @@
 
 import asyncio
 import hashlib
+import json
 import logging
 import os
+import traceback
 from datetime import datetime
 from pathlib import Path
 
@@ -32,30 +34,43 @@ PROCESSED_HASHES: set[str] = set()
 
 
 def _bootstrap_google_oauth_files() -> None:
-    """Materialize credentials.json and token.json from Render env vars if present."""
-    creds_env = os.environ.get("GOOGLE_CREDENTIALS_JSON", "").strip()
-    token_env = os.environ.get("GOOGLE_TOKEN_JSON", "").strip()
-    if creds_env and not Path("credentials.json").exists():
-        Path("credentials.json").write_text(creds_env, encoding="utf-8")
-    if token_env and not Path("token.json").exists():
-        Path("token.json").write_text(token_env, encoding="utf-8")
+    """Materialize valid JSON credentials.json and token.json from Render env vars."""
+    for env_name, filename in [
+        ("GOOGLE_CREDENTIALS_JSON", "credentials.json"),
+        ("GOOGLE_TOKEN_JSON", "token.json"),
+    ]:
+        raw = os.environ.get(env_name, "").strip()
+        if raw:
+            # Validate JSON before writing so malformed env vars fail with a clear message
+            parsed = json.loads(raw)
+            Path(filename).write_text(json.dumps(parsed), encoding="utf-8")
 
 
 def _extract_text_from_flyer_image(image_bytes: bytes, mime_type: str, gemini: GeminiRunner) -> str:
-    """Use Gemini Vision to transcribe all job details, contacts, and emails from a hiring poster."""
+    """Use Gemini Vision with primary -> fallback model retry to transcribe hiring flyers."""
     prompt = (
-        "Transcribe ALL text and details from this hiring poster/flyer accurately. "
+        "Transcribe ALL text and details from this hiring poster/flyer/screenshot accurately. "
         "Include Company Name, All Open Roles, Locations, Experience Required, Salary, "
         "Contact Person, Phone Numbers, and Email Addresses. Output clean structured plain text."
     )
-    response = gemini.client.models.generate_content(
-        model=gemini.primary_model,
-        contents=[
-            types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
-            prompt,
-        ],
-    )
-    return (response.text or "").strip()
+    last_exc: Exception | None = None
+    for model_name in [gemini.primary_model, gemini.fallback_model]:
+        try:
+            logger.info("Running Gemini Vision OCR with model: %s", model_name)
+            response = gemini.client.models.generate_content(
+                model=model_name,
+                contents=[
+                    types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+                    prompt,
+                ],
+            )
+            text = (response.text or "").strip()
+            if text:
+                return text
+        except Exception as exc:
+            logger.warning("Vision model %s failed: %s", model_name, exc)
+            last_exc = exc
+    raise RuntimeError(f"Gemini Vision OCR failed on all models: {last_exc}")
 
 
 def _run_pipeline_sync(raw_text: str) -> tuple[str, Path | None]:
@@ -138,33 +153,33 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if not msg:
         return
 
-    raw_text = (msg.text or msg.caption or "").strip()
-
-    # Handle hiring flyer photos sent from mobile
-    if msg.photo:
-        await msg.reply_text("Reading hiring flyer image with Gemini Vision...")
-        photo_file = await msg.photo[-1].get_file()
-        img_bytes = bytes(await photo_file.download_as_bytearray())
-        config = load_config()
-        gemini = GeminiRunner(
-            api_key=config.gemini_api_key,
-            primary_model=config.primary_model,
-            fallback_model=config.fallback_model,
-        )
-        extracted = await asyncio.to_thread(_extract_text_from_flyer_image, img_bytes, "image/jpeg", gemini)
-        raw_text = f"{raw_text}\n\n{extracted}".strip() if raw_text else extracted
-
-    if len(raw_text) < 25:
-        await msg.reply_text("Please send a job URL, job description text, or a clear hiring flyer image.")
-        return
-
-    content_hash = hashlib.sha256(raw_text.encode("utf-8")).hexdigest()
-    if content_hash in PROCESSED_HASHES:
-        await msg.reply_text("Already processed this exact job post/flyer.")
-        return
-
-    await msg.reply_text("Scoring match, building tailored resume.pdf & creating Gmail draft...")
     try:
+        raw_text = (msg.text or msg.caption or "").strip()
+
+        if msg.photo:
+            await msg.reply_text("Reading hiring flyer image with Gemini Vision...")
+            photo_file = await msg.photo[-1].get_file()
+            img_bytes = bytes(await photo_file.download_as_bytearray())
+            config = load_config()
+            gemini = GeminiRunner(
+                api_key=config.gemini_api_key,
+                primary_model=config.primary_model,
+                fallback_model=config.fallback_model,
+            )
+            extracted = await asyncio.to_thread(_extract_text_from_flyer_image, img_bytes, "image/jpeg", gemini)
+            logger.info("Extracted %d chars from image", len(extracted))
+            raw_text = f"{raw_text}\n\n{extracted}".strip() if raw_text else extracted
+
+        if len(raw_text) < 25:
+            await msg.reply_text("Please send a job URL, job description text, or a clear hiring flyer image.")
+            return
+
+        content_hash = hashlib.sha256(raw_text.encode("utf-8")).hexdigest()
+        if content_hash in PROCESSED_HASHES:
+            await msg.reply_text("Already processed this exact job post/flyer.")
+            return
+
+        await msg.reply_text("Scoring match, building tailored resume.pdf & creating Gmail draft...")
         summary, pdf_path = await asyncio.to_thread(_run_pipeline_sync, raw_text)
         PROCESSED_HASHES.add(content_hash)
         await msg.reply_text(summary)
@@ -172,8 +187,9 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             with pdf_path.open("rb") as f:
                 await msg.reply_document(document=f, filename=pdf_path.name, caption="Tailored ATS Resume attached to your Gmail draft.")
     except Exception as exc:
-        logger.exception("Pipeline error")
-        await msg.reply_text(f"Error processing job: {exc}")
+        logger.exception("Handler failed")
+        err_detail = f"{type(exc).__name__}: {exc}"
+        await msg.reply_text(f"Error:\n{err_detail[:3500]}")
 
 
 def main() -> None:
