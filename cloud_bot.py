@@ -76,14 +76,13 @@ def _extract_text_from_flyer_image(image_bytes: bytes, mime_type: str, gemini: G
 def _run_pipeline_sync(raw_text: str) -> tuple[str, Path | None]:
     """Run the full job-applier pipeline synchronously in a worker thread."""
     _bootstrap_google_oauth_files()
-    config = load_config()
-    config.min_score = 70
+    config = load_config(min_score_override=70)
     master_resume_md = config.master_resume_path.read_text(encoding="utf-8")
 
     gemini = GeminiRunner(
         api_key=config.gemini_api_key,
-        primary_model=config.primary_model,
-        fallback_model=config.fallback_model,
+        primary_model=config.gemini_model,
+        fallback_model=config.gemini_fallback_model,
     )
     fetcher = PageFetcher(user_agent=config.user_agent, polite_delay=config.polite_delay_seconds)
     extractor = JobExtractor(gemini=gemini)
@@ -163,8 +162,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             config = load_config()
             gemini = GeminiRunner(
                 api_key=config.gemini_api_key,
-                primary_model=config.primary_model,
-                fallback_model=config.fallback_model,
+                primary_model=config.gemini_model,
+                fallback_model=config.gemini_fallback_model,
             )
             extracted = await asyncio.to_thread(_extract_text_from_flyer_image, img_bytes, "image/jpeg", gemini)
             logger.info("Extracted %d chars from image", len(extracted))
@@ -212,3 +211,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
