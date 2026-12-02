@@ -1,0 +1,21 @@
+﻿# Add one job URL or local file:/// path per line (lines starting with # are ignored)
+# Example public careers URL:
+# https://company.com/careers/regional-service-manager
+# Example local saved LinkedIn/Naukri job post:
+# file:///D:/Project/job-applier/jobs/company_role.txt
+
+file:///D:/Project/job-applier/jobs/clip_20261203_004850.txt
+
+file:///D:/Project/job-applier/jobs/clip_20261203_005245.txt
+
+file:///D:/Project/job-applier/jobs/clip_20261203_010138.txt
+
+file:///D:/Project/job-applier/jobs/clip_20261203_010406.txt
+
+file:///D:/Project/job-applier/jobs/clip_20261203_010452.txt
+
+https://www.linkedin.com/posts/rahul-kumar-gupta-119741155_share-7531999689986965504-8NdL/?utm_source=social_share_send&utm_medium=android_app&rcm=ACoAACHiSwQBF8IzpRE999rNeV-NXG7yZqWe-ac&lipi=urn%3Ali%3Apage%3Ad_flagship3_detail_base%3BzIp%2BYMUUR%2B6AQ66sMUwDeg%3D%3D
+
+file:///D:/Project/job-applier/jobs/clip_20261203_012442.txt
+
+file:///D:/Project/job-applier/jobs/clip_20261203_012715.txt

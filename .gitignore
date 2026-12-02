@@ -1,0 +1,14 @@
+﻿.env
+credentials.json
+token.json
+output/
+tracker.csv
+*.log
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+jobs/
+.clip_hashes.txt
+.current_clip_link.txt
+Re-start prompt.txt
