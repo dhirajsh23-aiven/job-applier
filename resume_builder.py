@@ -36,6 +36,12 @@ class EducationEntry(BaseModel):
     dates: str = ""
 
 
+class ProjectItem(BaseModel):
+    name: str
+    dates: str = ""
+    bullets: list[str] = Field(default_factory=list)
+
+
 class TailoredResumeData(BaseModel):
     full_name: str
     contact_line: str
@@ -99,7 +105,7 @@ class ResumeBuilder:
         user_msg = (
             f"Candidate Contact Info: {profile.personal.model_dump_json()}\n\n"
             f"Target Job:\n{job.model_dump_json(indent=2)}\n\n"
-            f"Master Resume:\n{master_resume_md}"
+            f"Master Resume:\n{master_resume_md}\n\n"f"IMPORTANT: Always include all AI & Automation Projects and Certifications from the Master Resume in the structured output."
         )
         tailored = self.gemini.generate_structured(
             system_instruction=system,
