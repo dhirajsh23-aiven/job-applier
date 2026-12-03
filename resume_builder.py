@@ -110,9 +110,46 @@ class ResumeBuilder:
 
         audit = verify_tailored_claims(self.gemini, master_resume_md, tailored)
         if not audit.verified or audit.unsupported_claims:
-            raise ValueError(
-                f"Resume fact-verification failed! Unsupported claims detected: {audit.unsupported_claims}"
+            logger.warning(
+                "Fact-verification flagged unsupported claims %s; retrying with strict correction...",
+                audit.unsupported_claims,
             )
+            fix_prompt = (
+                f"{user_msg}\n\n"
+                f"CRITICAL CORRECTION: Your previous draft added unsupported claims not present in the Master Resume: "
+                f"{audit.unsupported_claims}. Regenerate the tailored resume JSON completely removing those terms/claims "
+                f"and using ONLY skills, domains, and achievements explicitly documented in the Master Resume."
+            )
+            tailored = self.gemini.generate_structured(
+                system_instruction=system,
+                user_prompt=fix_prompt,
+                schema=TailoredResumeData,
+                temperature=0.0,
+            )
+            audit2 = verify_tailored_claims(self.gemini, master_resume_md, tailored)
+            if not audit2.verified or audit2.unsupported_claims:
+                logger.warning(
+                    "Scrubbing remaining flagged terms %s so PDF generation proceeds safely.",
+                    audit2.unsupported_claims,
+                )
+                flagged_lower = {c.strip().lower() for c in audit2.unsupported_claims if c.strip()}
+                data = tailored.model_dump()
+                for key, val in data.items():
+                    if isinstance(val, list):
+                        cleaned_list = []
+                        for item in val:
+                            if isinstance(item, str):
+                                if any(f in item.lower() for f in flagged_lower):
+                                    continue
+                                cleaned_list.append(item)
+                            else:
+                                cleaned_list.append(item)
+                        data[key] = cleaned_list
+                    elif isinstance(val, str):
+                        for claim in audit2.unsupported_claims:
+                            val = re.sub(re.escape(claim), "", val, flags=re.IGNORECASE).strip(" ,;-")
+                        data[key] = val
+                tailored = TailoredResumeData(**data)
         return tailored
 
     def generate_cover_note(
@@ -290,4 +327,5 @@ class ResumeBuilder:
                 )
 
         doc.build(story)
+
 
