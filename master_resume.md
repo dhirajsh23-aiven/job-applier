@@ -56,4 +56,17 @@ Service Operations Manager with 10+ years leading multi-state after-sales networ
 - **Achievement:** Anundoram Booruah Award
 - **Languages:** English (Professional), Hindi (Native), Assamese (Fluent), Bengali (Conversational)
 
+## AI & AUTOMATION PROJECTS
 
+### Job-Applier — Cloud AI Recruitment & ATS Resume Automation Pipeline (2026)
+- **Tech Stack:** Python, Google Gemini API (Vision & Structured Output), Gmail API (OAuth2), Telegram Bot API, ReportLab, Render
+- Built a 24/7 cloud-hosted mobile and desktop automation pipeline that parses job URLs, text posts, and hiring flyer images via Gemini Vision OCR.
+- Engineered automated job-fit scoring, fact-verified ATS PDF resume tailoring, and human-in-the-loop Gmail draft generation.
+
+### Job-tronics — Full-Stack Job Aggregator & Search Platform (2026)
+- **Tech Stack:** Next.js, TypeScript, Express, Prisma ORM, PostgreSQL (Neon.tech), Upstash Redis, Vercel, Render
+- Architected and deployed an end-to-end job portal integrating multi-source ATS feeds (Greenhouse, Adzuna, Telegram) with PostgreSQL full-text search (`tsvector`) and passwordless magic-link authentication.
+
+### Aiven Store Bot — Multi-Staff Retail & Inventory Ledger Bot (2026)
+- **Tech Stack:** Python, Telegram Bot API, Google Gemini API, Google Sheets API, Render
+- Developed a multilingual (English, Hindi, Assamese, Bengali) voice- and text-enabled Telegram store-management assistant for real-time customer purchase logging, staff-level attribution, and automated Google Sheets ledger reporting.
