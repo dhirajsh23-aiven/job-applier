@@ -1,5 +1,6 @@
 ﻿personal:
   full_name: "Dhiraj Kumar Sarma"
+  headline: "Regional Service Operations Manager"
   email: "dhirajsh23@gmail.com"
   phone: "+91-98648 70730 | +91-88761 75776"
   location: "Tezpur, Assam (Open to PAN India Relocation)"
@@ -21,6 +22,8 @@ preferences:
     - Bihar & Jharkhand
     - Uttar Pradesh (Varanasi / Allahabad / Lucknow / Noida)
     - Eastern & Northern India
+  minimum_match_score: 70
+  pdf_page_size: "A4"
 
 
 

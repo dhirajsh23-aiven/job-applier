@@ -1,12 +1,15 @@
 ﻿from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import LETTER
+from reportlab.lib.pagesizes import A4, LETTER
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate
@@ -42,12 +45,21 @@ class ProjectItem(BaseModel):
     bullets: list[str] = Field(default_factory=list)
 
 
+class CertificationEntry(BaseModel):
+    name: str
+    issuer: str = ""
+    date: str = ""
+    details: str = ""
+
+
 class TailoredResumeData(BaseModel):
     full_name: str
     contact_line: str
     summary: str
     experience: list[ExperienceEntry]
     skills: list[SkillCategory]
+    projects: list[ProjectItem] = Field(default_factory=list)
+    certifications: list[CertificationEntry] = Field(default_factory=list)
     education: list[EducationEntry]
 
 
@@ -84,6 +96,81 @@ def verify_tailored_claims(
     )
 
 
+def _format_contact_line(profile: UserProfile) -> str:
+    p = profile.personal
+    parts = [p.location, p.phone, p.email]
+    if p.linkedin:
+        parts.append(re.sub(r"^https?://(www\.)?", "", p.linkedin.strip()).rstrip("/"))
+    if p.portfolio:
+        parts.append(re.sub(r"^https?://(www\.)?", "", p.portfolio.strip()).rstrip("/"))
+    return " | ".join(part.strip() for part in parts if part and part.strip())
+
+
+def _scrub_text_claims(text: str, claims: list[str]) -> str:
+    cleaned = text
+    for claim in claims:
+        token = claim.strip()
+        if token:
+            cleaned = re.sub(re.escape(token), "", cleaned, flags=re.IGNORECASE)
+    return re.sub(r"\s{2,}", " ", cleaned).strip(" ,;-")
+
+
+def _scrub_unsupported_claims(
+    tailored: TailoredResumeData,
+    unsupported_claims: list[str],
+) -> TailoredResumeData:
+    """Recursively remove flagged unsupported claims from nested resume sections."""
+    claims = [c.strip() for c in unsupported_claims if c.strip()]
+    if not claims:
+        return tailored
+    flagged_lower = [c.lower() for c in claims]
+
+    def _contains_flagged(text: str) -> bool:
+        lower = text.lower()
+        return any(flag in lower for flag in flagged_lower)
+
+    cleaned_exp = [
+        exp.model_copy(
+            update={"bullets": [b for b in exp.bullets if not _contains_flagged(b)]}
+        )
+        for exp in tailored.experience
+    ]
+    cleaned_skills = []
+    for cat in tailored.skills:
+        items = [item for item in cat.items if not _contains_flagged(item)]
+        if items:
+            cleaned_skills.append(cat.model_copy(update={"items": items}))
+
+    cleaned_projects = [
+        proj.model_copy(
+            update={"bullets": [b for b in proj.bullets if not _contains_flagged(b)]}
+        )
+        for proj in tailored.projects
+        if not _contains_flagged(proj.name)
+    ]
+    cleaned_certs = [
+        cert
+        for cert in tailored.certifications
+        if not _contains_flagged(f"{cert.name} {cert.issuer} {cert.details}")
+    ]
+    cleaned_edu = [
+        edu
+        for edu in tailored.education
+        if not _contains_flagged(f"{edu.degree} {edu.institution}")
+    ]
+
+    return tailored.model_copy(
+        update={
+            "summary": _scrub_text_claims(tailored.summary, claims),
+            "experience": cleaned_exp,
+            "skills": cleaned_skills,
+            "projects": cleaned_projects,
+            "certifications": cleaned_certs,
+            "education": cleaned_edu,
+        }
+    )
+
+
 class ResumeBuilder:
     def __init__(self, gemini: GeminiRunner) -> None:
         self.gemini = gemini
@@ -105,7 +192,9 @@ class ResumeBuilder:
         user_msg = (
             f"Candidate Contact Info: {profile.personal.model_dump_json()}\n\n"
             f"Target Job:\n{job.model_dump_json(indent=2)}\n\n"
-            f"Master Resume:\n{master_resume_md}\n\n"f"IMPORTANT: Always include all AI & Automation Projects and Certifications from the Master Resume in the structured output."
+            f"Master Resume:\n{master_resume_md}\n\n"
+            "IMPORTANT: Always populate the structured `projects` and `certifications` lists using all "
+            "AI & Automation Projects and Certifications from the Master Resume."
         )
         tailored = self.gemini.generate_structured(
             system_instruction=system,
@@ -138,25 +227,14 @@ class ResumeBuilder:
                     "Scrubbing remaining flagged terms %s so PDF generation proceeds safely.",
                     audit2.unsupported_claims,
                 )
-                flagged_lower = {c.strip().lower() for c in audit2.unsupported_claims if c.strip()}
-                data = tailored.model_dump()
-                for key, val in data.items():
-                    if isinstance(val, list):
-                        cleaned_list = []
-                        for item in val:
-                            if isinstance(item, str):
-                                if any(f in item.lower() for f in flagged_lower):
-                                    continue
-                                cleaned_list.append(item)
-                            else:
-                                cleaned_list.append(item)
-                        data[key] = cleaned_list
-                    elif isinstance(val, str):
-                        for claim in audit2.unsupported_claims:
-                            val = re.sub(re.escape(claim), "", val, flags=re.IGNORECASE).strip(" ,;-")
-                        data[key] = val
-                tailored = TailoredResumeData(**data)
-        return tailored
+                tailored = _scrub_unsupported_claims(tailored, audit2.unsupported_claims)
+
+        return tailored.model_copy(
+            update={
+                "full_name": profile.personal.full_name,
+                "contact_line": _format_contact_line(profile),
+            }
+        )
 
     def generate_cover_note(
         self,
@@ -164,16 +242,25 @@ class ResumeBuilder:
         tailored: TailoredResumeData,
         profile: UserProfile,
     ) -> str:
+        clarity_rule = (
+            "- The job post omitted its exact department (role_clarity='ambiguous'). "
+            "Do NOT invent or assume an unstated department name; express interest in the advertised position "
+            "while highlighting your relevant industry and after-sales/operations leadership experience.\n"
+            if job.role_clarity == "ambiguous"
+            else ""
+        )
         system = (
             "Write a crisp, high-signal application note (STRICTLY under 150 words).\n"
             "Rules:\n"
             "- Reference the specific role, company, and 1-2 real accomplishments from the candidate's tailored resume.\n"
+            f"{clarity_rule}"
             "- Zero cliches (never use 'thrilled', 'passionate', 'rockstar', 'hit the ground running', 'dynamic').\n"
-            "- Direct, peer-to-peer professional tone. Plain text only."
+            "- Direct, peer-to-peer professional tone. Plain text only.\n"
+            "- Do NOT include any closing sign-off, signature, name, phone number, email, or LinkedIn URL at the end (the email signature is appended automatically)."
         )
         user_msg = (
             f"Candidate Name: {profile.personal.full_name}\n"
-            f"Role: {job.job_title} at {job.company}\n"
+            f"Role: {job.job_title} at {job.company} (Role clarity: {job.role_clarity})\n"
             f"Job Responsibilities: {job.responsibilities[:5]}\n"
             f"Candidate Verified Experience: {tailored.model_dump_json()}"
         )
@@ -217,26 +304,34 @@ class ResumeBuilder:
         ).strip()
 
     @staticmethod
-    def render_pdf(tailored: TailoredResumeData, output_pdf_path: Path) -> None:
-        """Renders a clean, single-column ATS-friendly PDF using ReportLab."""
-        output_pdf_path.parent.mkdir(parents=True, exist_ok=True)
+    def _build_pdf_document(
+        tailored: TailoredResumeData,
+        output_pdf_path: Path,
+        page_size: Literal["A4", "LETTER"],
+        compact: bool,
+    ) -> int:
+        pagesize = A4 if page_size.upper() == "A4" else LETTER
+        margin_x = (0.55 if compact else 0.65) * inch
+        margin_y = (0.45 if compact else 0.55) * inch
         doc = SimpleDocTemplate(
             str(output_pdf_path),
-            pagesize=LETTER,
-            leftMargin=0.65 * inch,
-            rightMargin=0.65 * inch,
-            topMargin=0.55 * inch,
-            bottomMargin=0.55 * inch,
+            pagesize=pagesize,
+            leftMargin=margin_x,
+            rightMargin=margin_x,
+            topMargin=margin_y,
+            bottomMargin=margin_y,
             title=f"{tailored.full_name} - Resume",
         )
 
         styles = getSampleStyleSheet()
+        body_size = 9.0 if compact else 9.5
+        body_leading = 11.5 if compact else 13.0
         name_style = ParagraphStyle(
             "ATSName",
             parent=styles["Heading1"],
             fontName="Helvetica-Bold",
-            fontSize=16,
-            leading=20,
+            fontSize=15 if compact else 16,
+            leading=18 if compact else 20,
             textColor=colors.HexColor("#111827"),
             spaceAfter=2,
         )
@@ -244,61 +339,61 @@ class ResumeBuilder:
             "ATSContact",
             parent=styles["Normal"],
             fontName="Helvetica",
-            fontSize=9.5,
-            leading=13,
+            fontSize=9.0 if compact else 9.5,
+            leading=12 if compact else 13,
             textColor=colors.HexColor("#374151"),
-            spaceAfter=8,
+            spaceAfter=5 if compact else 8,
         )
         section_style = ParagraphStyle(
             "ATSSection",
             parent=styles["Heading2"],
             fontName="Helvetica-Bold",
-            fontSize=11,
-            leading=14,
+            fontSize=10.5 if compact else 11,
+            leading=13 if compact else 14,
             textColor=colors.HexColor("#111827"),
-            spaceBefore=8,
-            spaceAfter=3,
+            spaceBefore=5 if compact else 8,
+            spaceAfter=2 if compact else 3,
         )
         role_header_style = ParagraphStyle(
             "ATSRoleHeader",
             parent=styles["Normal"],
             fontName="Helvetica-Bold",
-            fontSize=10,
-            leading=13,
+            fontSize=9.5 if compact else 10,
+            leading=12 if compact else 13,
             textColor=colors.HexColor("#111827"),
-            spaceBefore=4,
+            spaceBefore=2.5 if compact else 4,
             spaceAfter=1,
         )
         meta_style = ParagraphStyle(
             "ATSMeta",
             parent=styles["Normal"],
             fontName="Helvetica-Oblique",
-            fontSize=9,
-            leading=12,
+            fontSize=8.5 if compact else 9,
+            leading=11 if compact else 12,
             textColor=colors.HexColor("#4B5563"),
-            spaceAfter=3,
+            spaceAfter=2 if compact else 3,
         )
         body_style = ParagraphStyle(
             "ATSBody",
             parent=styles["Normal"],
             fontName="Helvetica",
-            fontSize=9.5,
-            leading=13,
+            fontSize=body_size,
+            leading=body_leading,
             textColor=colors.HexColor("#1F2937"),
-            spaceAfter=3,
+            spaceAfter=2 if compact else 3,
         )
         bullet_style = ParagraphStyle(
             "ATSBullet",
             parent=body_style,
             leftIndent=14,
             firstLineIndent=-9,
-            spaceAfter=2.5,
+            spaceAfter=1.5 if compact else 2.5,
         )
 
         story = [
             Paragraph(escape(tailored.full_name), name_style),
-            Paragraph("Tezpur, Assam (Open to PAN India Relocation) | +91-98648 70730 | +91-88761 75776 | dhirajsh23@gmail.com | linkedin.com/in/dhiraj-sarma-71847013a", contact_style),
-            HRFlowable(width="100%", thickness=0.8, color=colors.HexColor("#9CA3AF"), spaceAfter=6),
+            Paragraph(escape(tailored.contact_line), contact_style),
+            HRFlowable(width="100%", thickness=0.8, color=colors.HexColor("#9CA3AF"), spaceAfter=4 if compact else 6),
             Paragraph("SUMMARY", section_style),
             Paragraph(escape(tailored.summary), body_style),
             Paragraph("EXPERIENCE", section_style),
@@ -321,6 +416,25 @@ class ResumeBuilder:
                     Paragraph(f"<b>{escape(skill_cat.category)}:</b> {items_str}", body_style)
                 )
 
+        if tailored.projects:
+            story.append(Paragraph("PROJECTS", section_style))
+            for proj in tailored.projects:
+                dates_suffix = f" ({escape(proj.dates)})" if proj.dates else ""
+                story.append(Paragraph(f"{escape(proj.name)}{dates_suffix}", role_header_style))
+                for bullet in proj.bullets:
+                    story.append(Paragraph(f"• {escape(bullet)}", bullet_style))
+
+        if tailored.certifications:
+            story.append(Paragraph("CERTIFICATIONS", section_style))
+            for cert in tailored.certifications:
+                issuer_part = f" | {escape(cert.issuer)}" if cert.issuer else ""
+                date_part = f" ({escape(cert.date)})" if cert.date else ""
+                story.append(
+                    Paragraph(f"<b>{escape(cert.name)}</b>{issuer_part}{date_part}", body_style)
+                )
+                if cert.details:
+                    story.append(Paragraph(f"• {escape(cert.details)}", bullet_style))
+
         if tailored.education:
             story.append(Paragraph("EDUCATION", section_style))
             for edu in tailored.education:
@@ -333,5 +447,21 @@ class ResumeBuilder:
                 )
 
         doc.build(story)
+        return doc.page
+
+    @staticmethod
+    def render_pdf(
+        tailored: TailoredResumeData,
+        output_pdf_path: Path,
+        page_size: Literal["A4", "LETTER"] = "A4",
+        max_pages: int = 2,
+    ) -> int:
+        """Renders a clean, single-column ATS-friendly PDF using ReportLab, compacting if > max_pages."""
+        output_pdf_path.parent.mkdir(parents=True, exist_ok=True)
+        pages = ResumeBuilder._build_pdf_document(tailored, output_pdf_path, page_size, compact=False)
+        if pages > max_pages:
+            logger.info("PDF spanned %d pages; re-rendering with compact layout to target <= %d pages.", pages, max_pages)
+            pages = ResumeBuilder._build_pdf_document(tailored, output_pdf_path, page_size, compact=True)
+        return pages
 
 

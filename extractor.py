@@ -8,7 +8,7 @@ from typing import Literal, TypeVar
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 logger = logging.getLogger("job_applier.extractor")
@@ -23,12 +23,23 @@ def is_transient_gemini_error(exc: BaseException) -> bool:
 
 
 class GeminiRunner:
-    """Shared wrapper around google-genai with automatic model fallback and retries."""
+    """Shared wrapper around google-genai with automatic model fallback, timeouts, and retries."""
 
-    def __init__(self, api_key: str, primary_model: str, fallback_model: str) -> None:
-        self.client = genai.Client(api_key=api_key)
+    def __init__(
+        self,
+        api_key: str,
+        primary_model: str,
+        fallback_model: str,
+        timeout_seconds: float = 60.0,
+    ) -> None:
+        timeout_ms = max(1000, int(timeout_seconds * 1000))
+        self.client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=timeout_ms),
+        )
         self.primary_model = primary_model
         self.fallback_model = fallback_model
+        self.timeout_seconds = timeout_seconds
 
     @retry(
         retry=retry_if_exception(is_transient_gemini_error),
@@ -129,6 +140,37 @@ class JobDetails(BaseModel):
     contact_email: str | None = None
     apply_url: str | None = None
     deadline: str | None = None
+    role_clarity: Literal["clear", "ambiguous"] = "clear"
+    functional_domain: str = ""
+
+    @field_validator("contact_email", "apply_url", "deadline", mode="before")
+    @classmethod
+    def _empty_str_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("remote_type", mode="before")
+    @classmethod
+    def _normalize_remote_type(cls, value: object) -> str:
+        lower = str(value or "").strip().lower()
+        return lower if lower in {"remote", "hybrid", "onsite", "unknown"} else "unknown"
+
+    @field_validator("application_method", mode="before")
+    @classmethod
+    def _normalize_application_method(cls, value: object) -> str:
+        lower = str(value or "").strip().lower()
+        return lower if lower in {"email", "form", "dm", "unknown"} else "unknown"
+
+    @field_validator("role_clarity", mode="before")
+    @classmethod
+    def _normalize_role_clarity(cls, value: object) -> str:
+        lower = str(value or "").strip().lower()
+        return lower if lower in {"clear", "ambiguous"} else "clear"
+
+
+class MultiJobExtraction(BaseModel):
+    roles: list[JobDetails] = Field(default_factory=list)
 
 
 def strip_markdown_fences(raw: str) -> str:
@@ -146,21 +188,10 @@ def parse_job_details_json(raw_text: str, fallback_url: str) -> JobDetails:
     except json.JSONDecodeError as exc:
         raise ValueError(f"Failed to parse extraction JSON: {exc}\nRaw: {raw_text[:300]}") from exc
 
-    for key in ("contact_email", "apply_url", "deadline"):
-        if key in data and isinstance(data[key], str) and not data[key].strip():
-            data[key] = None
+    if not isinstance(data, dict):
+        raise ValueError(f"Expected JSON object for JobDetails, got {type(data).__name__}")
 
-    if str(data.get("remote_type", "")).lower() not in {"remote", "hybrid", "onsite", "unknown"}:
-        data["remote_type"] = "unknown"
-    else:
-        data["remote_type"] = str(data["remote_type"]).lower()
-
-    if str(data.get("application_method", "")).lower() not in {"email", "form", "dm", "unknown"}:
-        data["application_method"] = "unknown"
-    else:
-        data["application_method"] = str(data["application_method"]).lower()
-
-    if not data.get("apply_url"):
+    if not str(data.get("apply_url") or "").strip():
         data["apply_url"] = fallback_url
 
     try:
@@ -185,20 +216,47 @@ class JobExtractor:
             temperature=0.0,
         )
 
-    def extract(self, page_text: str, source_url: str) -> JobDetails:
+    def extract_all(
+        self,
+        page_text: str,
+        source_url: str,
+        target_roles: list[str] | None = None,
+    ) -> list[JobDetails]:
+        """
+        Extract one or more distinct open roles from a job page or multi-role hiring flyer.
+        """
+        target_hint = (
+            f"\nCandidate target roles (for context, do NOT invent roles not in the text): {', '.join(target_roles)}"
+            if target_roles
+            else ""
+        )
         system = (
-            "You are a precise job-post parser. Extract structured details from the provided job text.\n"
+            "You are a precise job-post parser. Extract structured details for each distinct open role "
+            "listed in the provided job text (single-role posts return 1 item; multi-role flyers return 1 item per distinct role, up to 5).\n"
             "Rules:\n"
             "- Set application_method to 'email' ONLY if an email address is explicitly given to send resumes/applications to.\n"
             "- Set application_method to 'dm' if the poster asks candidates to DM/message them on LinkedIn/X.\n"
             "- Set application_method to 'form' if an ATS link, careers portal, or Easy Apply button is indicated.\n"
-            "- Never hallucinate an email address."
+            "- Never hallucinate an email address or job title.\n"
+            "- Set role_clarity to 'ambiguous' if the posting omits the actual job title or functional department "
+            "(for example, only saying 'On-Roll Position' or 'Industry Professional' without specifying Service vs. Sales); "
+            "otherwise set role_clarity to 'clear'.\n"
+            "- Populate functional_domain concisely (e.g., 'service_operations', 'sales', 'technical_support', or 'unknown' if unstated)."
+            f"{target_hint}"
         )
         user_msg = f"Source URL: {source_url}\n\nJob Page Text:\n{page_text[:18000]}"
-        raw_model = self.gemini.generate_structured(
+        extracted = self.gemini.generate_structured(
             system_instruction=system,
             user_prompt=user_msg,
-            schema=JobDetails,
+            schema=MultiJobExtraction,
             temperature=0.0,
         )
-        return parse_job_details_json(raw_model.model_dump_json(), fallback_url=source_url)
+        roles: list[JobDetails] = []
+        for role in extracted.roles:
+            if not role.apply_url:
+                role = role.model_copy(update={"apply_url": source_url})
+            roles.append(role)
+        return roles or [JobDetails(apply_url=source_url, role_clarity="ambiguous", functional_domain="unknown")]
+
+    def extract(self, page_text: str, source_url: str) -> JobDetails:
+        return self.extract_all(page_text=page_text, source_url=source_url)[0]

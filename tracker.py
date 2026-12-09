@@ -18,7 +18,10 @@ CSV_HEADERS = [
     "application_method",
     "status",
     "output_folder",
+    "content_hash",
 ]
+
+NON_BLOCKING_STATUSES = {"failed"}
 
 
 def normalize_url(url: str) -> str:
@@ -41,6 +44,7 @@ class TrackerRow:
     application_method: str
     status: str
     output_folder: str
+    content_hash: str = ""
 
 
 class ApplicationTracker:
@@ -48,7 +52,23 @@ class ApplicationTracker:
         self.csv_path = csv_path
         self._seen_urls: set[str] = set()
         self._seen_company_roles: set[tuple[str, str]] = set()
+        self._seen_hashes: set[str] = set()
         self._load_existing()
+
+    def _index_row(self, row: dict[str, str]) -> None:
+        status = (row.get("status") or "").strip().lower()
+        if status in NON_BLOCKING_STATUSES:
+            return
+        link = row.get("link", "")
+        if link:
+            self._seen_urls.add(normalize_url(link))
+        company = row.get("company", "")
+        role = row.get("role", "")
+        if company and role and company not in {"Unknown Company", "null"}:
+            self._seen_company_roles.add(normalize_company_role(company, role))
+        content_hash = (row.get("content_hash") or "").strip()
+        if content_hash:
+            self._seen_hashes.add(content_hash)
 
     def _load_existing(self) -> None:
         if not self.csv_path.exists():
@@ -58,23 +78,46 @@ class ApplicationTracker:
             return
 
         with self.csv_path.open("r", newline="", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                link = row.get("link", "")
-                if link:
-                    self._seen_urls.add(normalize_url(link))
-                company = row.get("company", "")
-                role = row.get("role", "")
-                if company and role and company != "Unknown Company":
-                    self._seen_company_roles.add(normalize_company_role(company, role))
+            rows = list(csv.reader(f))
+
+        if not rows:
+            with self.csv_path.open("w", newline="", encoding="utf-8") as f:
+                csv.writer(f).writerow(CSV_HEADERS)
+            return
+
+        has_header = rows[0][:4] == CSV_HEADERS[:4]
+        data_rows = rows[1:] if has_header else rows
+        needs_migration = (not has_header) or (rows[0] != CSV_HEADERS)
+
+        normalized_rows: list[list[str]] = []
+        for raw_row in data_rows:
+            if not any(cell.strip() for cell in raw_row):
+                continue
+            padded = (raw_row + [""] * len(CSV_HEADERS))[: len(CSV_HEADERS)]
+            normalized_rows.append(padded)
+            row_dict = dict(zip(CSV_HEADERS, padded))
+            self._index_row(row_dict)
+
+        if needs_migration:
+            try:
+                with self.csv_path.open("w", newline="", encoding="utf-8") as f:
+                    writer = csv.writer(f)
+                    writer.writerow(CSV_HEADERS)
+                    writer.writerows(normalized_rows)
+            except PermissionError:
+                logger.warning("Could not migrate %s headers because the file is locked.", self.csv_path)
 
     def is_duplicate_url(self, url: str) -> bool:
         return normalize_url(url) in self._seen_urls
 
     def is_duplicate_company_role(self, company: str, role: str) -> bool:
-        if not company or not role or company == "Unknown Company":
+        if not company or not role or company in {"Unknown Company", "null"}:
             return False
         return normalize_company_role(company, role) in self._seen_company_roles
+
+    def is_duplicate_hash(self, content_hash: str) -> bool:
+        cleaned = content_hash.strip()
+        return bool(cleaned) and cleaned in self._seen_hashes
 
     def record(
         self,
@@ -85,6 +128,7 @@ class ApplicationTracker:
         application_method: str,
         status: str,
         output_folder: str = "",
+        content_hash: str = "",
     ) -> None:
         today_str = date.today().isoformat()
         try:
@@ -100,6 +144,7 @@ class ApplicationTracker:
                         application_method,
                         status,
                         output_folder,
+                        content_hash,
                     ]
                 )
         except PermissionError:
@@ -109,7 +154,12 @@ class ApplicationTracker:
             )
             return
 
-        if link:
-            self._seen_urls.add(normalize_url(link))
-        if company and role and company != "Unknown Company":
-            self._seen_company_roles.add(normalize_company_role(company, role))
+        self._index_row(
+            {
+                "company": company,
+                "role": role,
+                "link": link,
+                "status": status,
+                "content_hash": content_hash,
+            }
+        )
