@@ -1,78 +1,68 @@
 ﻿# DHIRAJ KUMAR SARMA
-**Regional Service Operations Manager | After-Sales & ASC Network Leadership**
-Tezpur, Assam (Open to PAN India Relocation) | +91-98648 70730 | +91-88761 75776 | dhirajsh23@gmail.com | https://www.linkedin.com/in/dhiraj-sarma-71847013a
+**Area Service Incharge – Home Appliances & Consumer Durables | MIS, Analytics & ASC Operations**
+Jamshedpur, Jharkhand (Relocating from Tezpur, Assam) | Open to PAN India Relocation | +91-98648 70730 | +91-88761 75776 | dhirajsh23@gmail.com | https://www.linkedin.com/in/dhiraj-sarma-71847013a
 
 ## PROFESSIONAL SUMMARY
-Service Operations Manager with 10+ years leading multi-state after-sales networks across North-East India, Bihar, and Jharkhand. Proven in ASC governance, SLA/KPI compliance, 30% TAT reduction, 25% pending claims reduction, 20% CSAT improvement, and 18% spare parts revenue growth across Consumer Durables, Home Appliances, Water Purification, Cables, DTH, and Defence.
+Result-oriented, analytical, and ownership-driven Service Operations Professional with 10+ years of experience leading after-sales service networks and field teams across Home Appliances, Consumer Electronics, Water Purification, Electricals, and DTH. Combines strong MIS preparation, Advanced MS Excel, Power BI, and dashboard management with hands-on discipline in service accounting, claim billing, operational compliance, CRM training, and ASC/ESC onboarding. Proven track record delivering measurable impact across Service Speed (30% TAT reduction), Service Quality (20% CSAT improvement), Commercial Hygiene (25% pending claims reduction), and Service Revenue Generation (18% spare parts growth & AMC retention).
 
 ## CORE COMPETENCIES
-- **Service & Network Ops:** Multi-State Service Operations, ASC Network Management, Field Operations, SLA & KPI Governance, Warranty & Claims Management, Process Improvement
-- **Commercial & Experience:** Customer Experience (CX / CSAT), AMC Revenue Growth, Spare Parts & MSL Management, B2B Dealer & Franchisee Relations, Vendor Management
-- **Systems & Coverage:** SAP ERP (Service Module), CRM Platforms, Power BI, Advanced Excel, MIS Reporting | Regions: Assam, Nagaland, Arunachal Pradesh, Meghalaya, Manipur, Tripura, Bihar, Jharkhand
-- **AI & Productivity Tools:** Python, Google Gemini API, Claude, AI Workflow Automation, Full-Stack Web & Telegram Bot Development, AI Data Analysis, AI Presentation Design & Visual Content Production
+- **MIS, Analytics & Reporting:** Advanced MS Excel, Power BI, Daily/Monthly MIS Preparation (Work Orders, Parts Supply, Parts Returns, Defective Returns), Performance Dashboard Development & Maintenance, Data Analysis, Anomaly Alerts.
+- **Commercial, Billing & Compliance:** Timely Bill Submission, Service Accounting & Documentation, Warranty Claim Reconciliation, Operational Compliance & Process Adherence, ASC/Service Quality Audits, Policy Governance.
+- **Service Operations & Network Support:** ASC/ESC Onboarding & Development, Full & Final (FnF) Clearance Workflows, TAT & SLA Governance, Complaint Resolution & Escalations, Technician Productivity, Spare Parts & MSL/Buffer Stock Control.
+- **Capability Building & Stakeholder Management:** CRM Platforms & User Training, SAP ERP (Service Module), Process Orientation for Service Partners, Branch Sales Team Coordination, B2B Dealer & Trade Relations, AMC & Service Revenue Generation, Python & AI Operations Automation.
+- **Regional Coverage:** Assam, Nagaland, Arunachal Pradesh, Meghalaya, Manipur, Tripura, Bihar, Jharkhand.
 
 ## PROFESSIONAL EXPERIENCE
 
 ### Independent Service Operations Consultant | KM Traders & Kitchen Point | Assam
 **Sep 2025 – Present**
-- Advised regional distributors and service providers (kitchen appliances & water purifiers) on spare parts demand planning, ASC claim documentation, and technician productivity workflows.
-- Implemented structured service tracking and inventory controls to streamline warranty claim approvals and reduce turnaround delays.
+- Advised regional home appliance (kitchen appliances & water purifiers) distributors and service centres on spare parts demand planning, ASC claim documentation, and technician productivity workflows.
+- Implemented structured service tracking and inventory controls to accelerate warranty claim approvals, enforce process adherence, and reduce turnaround delays.
 
 ### Field Operations Manager | Dish Infra Service Limited | Bongaigaon, Assam
 **Feb 2025 – Aug 2025**
-- Led multi-region field operations, delivering 15% efficiency gains via structured process redesign and team performance management.
-- Managed ASC claim billing, spare parts procurement, and MSL compliance with 100% policy adherence across assigned territories.
-- Enforced field safety protocols across all operations, maintaining zero safety incidents throughout tenure.
+- Directed multi-region field service teams, delivering 15% operational efficiency gains through structured process redesign, daily reporting, and performance management.
+- Coordinated spare parts procurement, Minimum Stock Level (MSL) compliance, and ASC claim billing with 100% policy adherence while maintaining zero field safety incidents.
 
-### Group Leader - Customer Service | Eureka Forbes Limited | Bongaigaon, Assam
+### Group Leader – Customer Service | Eureka Forbes Limited | Bongaigaon, Assam
 **May 2024 – Jan 2025**
-- Supervised multiple service centres and frontline teams, resolving escalations and lifting CSAT by 20% via VOC feedback loops.
-- Spearheaded AMC retention and spare parts billing optimization, consistently meeting monthly revenue targets.
-- Maintained 100% compliance in ASC service claim processing, MIS reporting, and audit documentation.
+- Supervised multiple home-appliance service centres and field teams, resolving customer and trade escalations and lifting CSAT by 20% via VOC feedback loops.
+- Drove AMC retention and spare parts billing optimization to consistently meet monthly service revenue targets, maintaining 100% accuracy in CRM/MIS reporting, claim processing, and audits.
 
 ### Service Manager | Finolex Cables Limited | Guwahati, Assam
 **Nov 2021 – Apr 2024**
-- Managed end-to-end after-sales operations across North-East India and Bihar, ensuring SLA adherence across the ASC network.
-- Reduced complaint TAT by 30% through workflow redesign, SOP implementation, and structured team coaching.
-- Coordinated spare parts distribution, warranty/post-warranty closures, and strategic B2B dealer relationships.
+- Managed end-to-end after-sales service operations and ASC networks across North-East India and Bihar, reducing complaint TAT by 30% via workflow redesign, SOP enforcement, and team coaching.
+- Coordinated spare parts distribution, warranty/post-warranty closures, and B2B dealer alignment with regional supply and sales teams to maintain SLA adherence.
 
 ### Service Officer | Kent RO Systems Ltd. | Tezpur, Assam
 **Jun 2020 – Oct 2021**
-- Grew spare parts revenue by 18% through proactive dealer engagement, demand planning, and franchisee governance.
-- Monitored service centre KPIs for timely complaint closure and submitted MIS reports to regional leadership.
+- Grew spare parts revenue by 18% through proactive dealer engagement, demand planning, and franchisee service governance.
+- Monitored service centre KPIs for timely complaint closure and delivered regular service performance MIS reports and dashboards to regional leadership.
 
 ### Area Service Manager | Bajaj Electricals Limited | Guwahati, Assam
 **Jul 2019 – Apr 2020**
-- Led regional service operations and SLA compliance across ASCs; reduced pending claims by 25% via streamlined clearance workflows.
-- Conducted periodic ASC audits and implemented corrective action plans for underperforming service partners.
+- Led regional home-appliance service operations and SLA compliance across ASCs, cutting pending service claims by 25% through streamlined clearance workflows and timely documentation.
+- Executed periodic ASC quality audits and corrective action plans to turn around underperforming service partners and strengthen operational compliance.
 
 ### Service Engineer | Eon Infotech Limited | Dimapur, Nagaland
 **Jun 2015 – Jun 2019**
-- Trained Indian Army personnel on advanced electronic systems and managed fault diagnosis, maintenance, and OEM warranty coordination.
+- Delivered technical training on advanced electronic systems and managed hands-on fault diagnosis, preventive maintenance, and OEM warranty coordination.
 
-## AI & AUTOMATION PROJECTS
+## AI, MIS & AUTOMATION PROJECTS
 
-### Aiven Store Bot — Multilingual Retail & Inventory Ledger Bot (2026)
-- Developed a voice/text Telegram assistant (English, Hindi, Assamese, Bengali) using Python, Gemini API & Google Sheets API to automate real-time purchase logging, staff attribution, and inventory ledgers.
+### AI-IWMS – Intelligent Inventory & Warehouse Management System (2026)
+- **Spares & Returns Control:** Built an inventory platform (FastAPI, PostgreSQL, Next.js, TypeScript) with barcode/QR scanning, FIFO/WAC ledgers, 10-role RBAC, and audit workflows across procurement, GRN, dispatch, and returns.
+- **Automated MIS & Analytics:** Engineered an analytics engine (Pandas, NumPy, Recharts) for ABC/XYZ/FSN/VED classification, EOQ/reorder-point forecasting, anomaly alerts, and automated PDF/XLSX/CSV MIS reporting.
 
-### Job-Applier — Cloud AI Recruitment & ATS Automation Pipeline (2026)
-- Engineered a 24/7 Python & Gemini Vision OCR pipeline (Telegram/Gmail APIs) that parses job posts/flyers, scores role fit, and generates tailored ATS PDF resumes with human-in-the-loop email drafts.
+### Aiven Store Bot – Multilingual Inventory Ledger Assistant (2026)
+- Developed a voice/text Telegram assistant (English, Hindi, Assamese, Bengali) using Python, Gemini API, and Google Sheets API for real-time purchase logging and inventory ledger automation.
 
-### Job-tronics — Full-Stack Job Aggregator & Search Platform (2026)
-- Architected an end-to-end portal (Next.js, TypeScript, PostgreSQL, Redis) aggregating multi-source ATS feeds with PostgreSQL full-text search and passwordless magic-link authentication.
+## EDUCATION & CERTIFICATIONS
+- **Diploma in Electronics & Telecommunication Engineering** – H.R.H. P.O.W.I.E.T, Jorhat | 2013
+- **12th Grade (Science)** – Darrang College, Tezpur | 2009
+- **Certified AI Product & Content Creation Specialist (Mastery)** – be10x | Oct 2026
+- **AI Tools & Claude Workshop (Completion)** – be10x | Nov 2026
 
-## CERTIFICATIONS
-
-### Certified AI Product & Content Creation Specialist - AI Career Accelerator Program | be10x (Certificate of Mastery)
-**November 21, 2026**
-- AI-Powered Website & Product Development | AI Workflow & Visual Content Production
-
-### AI Tools & Claude Workshop | be10x (Certificate of Completion)
-**October 11, 2026**
-- Rapid Data Analysis, Automated Presentation Design & AI-Assisted Code Debugging
-
-## EDUCATION, ACHIEVEMENTS & LANGUAGES
-- **Diploma in Electronics & Telecommunication Engineering:** H.R.H. P.O.W.I.E.T, Jorhat | 2013
-- **12th Grade (Science):** Darrang College, Tezpur | 2009
+## ACHIEVEMENTS & LANGUAGES
 - **Achievement:** Anundoram Booruah Award
-- **Languages:** English (Professional), Hindi (Native), Assamese (Fluent), Bengali (Conversational)
+- **Languages:** Hindi (Native), English (Professional), Assamese (Fluent), Bengali (Conversational)

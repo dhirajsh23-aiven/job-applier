@@ -559,7 +559,7 @@ def test_gemini_runner_configures_http_timeout_ms() -> None:
         GeminiRunner(
             api_key="test-key",
             primary_model="gemini-3.5-flash-lite",
-            fallback_model="gemini-2.5-flash",
+            fallback_model="gemini-3.8-flash",
             timeout_seconds=42.0,
         )
     _, kwargs = mock_client_cls.call_args

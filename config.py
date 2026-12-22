@@ -90,7 +90,7 @@ def _env_bool(name: str, default: bool) -> bool:
 class AppConfig(BaseModel):
     gemini_api_key: str
     gemini_model: str = "gemini-3.5-flash-lite"
-    gemini_fallback_model: str = "gemini-2.5-flash"
+    gemini_fallback_model: str = "gemini-3.8-flash"
     gemini_timeout_seconds: float = 60.0
     polite_delay_seconds: float = 3.0
     enable_playwright: bool = True
@@ -144,7 +144,7 @@ def load_config(
     return AppConfig(
         gemini_api_key=api_key,
         gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip(),
-        gemini_fallback_model=os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash").strip(),
+        gemini_fallback_model=os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.8-flash").strip(),
         gemini_timeout_seconds=float(os.getenv("GEMINI_TIMEOUT_SECONDS", "60.0")),
         polite_delay_seconds=float(os.getenv("POLITE_DELAY_SECONDS", "3.0")),
         enable_playwright=_env_bool("ENABLE_PLAYWRIGHT", True),
