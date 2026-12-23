@@ -673,3 +673,37 @@ def test_matcher_rubric_includes_transferable_service_leadership_rule() -> None:
     assert result.score == 79
     _, kwargs = mock_gemini.generate_structured.call_args
     assert "TRANSFERABLE SERVICE LEADERSHIP" in kwargs["system_instruction"]
+
+
+def test_cloud_bot_health_endpoints_and_authorization(monkeypatch: pytest.MonkeyPatch) -> None:
+    import cloud_bot
+
+    monkeypatch.setenv("ALLOWED_TELEGRAM_USER_ID", "999")
+    assert cloud_bot._is_authorized(SimpleNamespace(effective_user=SimpleNamespace(id=999))) is True
+    assert cloud_bot._is_authorized(SimpleNamespace(effective_user=SimpleNamespace(id=111))) is False
+
+    app = cloud_bot._build_application("123456:TESTTOKEN")
+    assert app.concurrent_updates > 0
+
+    async def _check_tornado() -> None:
+        from tornado.httpserver import HTTPServer
+        import urllib.request
+
+        tornado_app = cloud_bot._build_tornado_app(app.bot, app.update_queue, secret_token="sec")
+        server = HTTPServer(tornado_app)
+        server.listen(0, address="127.0.0.1")
+        port = list(server._sockets.values())[0].getsockname()[1]
+        try:
+            def _get(path: str) -> tuple[int, str]:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as resp:
+                    return resp.status, resp.read().decode("utf-8")
+
+            status_root, body_root = await asyncio.to_thread(_get, "/")
+            status_hz, body_hz = await asyncio.to_thread(_get, "/healthz")
+            assert status_root == 200 and '"status":"ok"' in body_root
+            assert status_hz == 200 and '"status":"ok"' in body_hz
+        finally:
+            server.stop()
+            await server.close_all_connections()
+
+    asyncio.run(_check_tornado())

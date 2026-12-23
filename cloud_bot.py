@@ -6,23 +6,21 @@ import hashlib
 import json
 import logging
 import os
+import signal
 import threading
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
-from google.genai import types
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes, MessageHandler, filters
 
 from config import load_config
-from extractor import GeminiRunner, JobExtractor
-from fetcher import PageFetcher
-from gmail_drafts import GmailDraftCreator
-from main import ProcessResult, process_link
-from matcher import JobMatcher
-from resume_builder import ResumeBuilder
-from tracker import ApplicationTracker
+
+if TYPE_CHECKING:
+    from extractor import GeminiRunner
+    from main import ProcessResult
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 logger = logging.getLogger("job_applier.cloud")
@@ -37,6 +35,18 @@ def _get_allowed_user_id() -> int:
     if not raw:
         raise RuntimeError("ALLOWED_TELEGRAM_USER_ID is missing.")
     return int(raw)
+
+
+def _is_authorized(update: Update) -> bool:
+    user = update.effective_user
+    allowed_id = _get_allowed_user_id()
+    if not user:
+        logger.warning("Ignored update with no effective_user.")
+        return False
+    if user.id != allowed_id:
+        logger.warning("Ignored update from unauthorized user_id=%s", user.id)
+        return False
+    return True
 
 
 def _bootstrap_google_oauth_files(credentials_path: Path, token_path: Path) -> None:
@@ -58,6 +68,8 @@ def _bootstrap_google_oauth_files(credentials_path: Path, token_path: Path) -> N
 
 def _extract_text_from_flyer(file_bytes: bytes, mime_type: str, gemini: GeminiRunner) -> str:
     """Use Gemini multimodal OCR with primary -> fallback model retry to transcribe hiring flyers/PDFs."""
+    from google.genai import types
+
     prompt = (
         "Transcribe ALL text and details from this hiring poster/flyer/document accurately. "
         "Include Company Name, All Open Roles, Locations, Experience Required, Salary, "
@@ -162,6 +174,14 @@ def _format_telegram_summary(result: ProcessResult, user_email: str) -> str:
 
 def _run_pipeline_sync(raw_text: str) -> tuple[str, Path | None, str]:
     """Run the full job-applier pipeline synchronously in a worker thread."""
+    from extractor import GeminiRunner, JobExtractor
+    from fetcher import PageFetcher
+    from gmail_drafts import GmailDraftCreator
+    from main import process_link
+    from matcher import JobMatcher
+    from resume_builder import ResumeBuilder
+    from tracker import ApplicationTracker
+
     with _PIPELINE_LOCK:
         config = load_config()
         _bootstrap_google_oauth_files(config.credentials_path, config.token_path)
@@ -219,7 +239,7 @@ def _run_pipeline_sync(raw_text: str) -> tuple[str, Path | None, str]:
 
 
 async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not update.effective_user or update.effective_user.id != _get_allowed_user_id():
+    if not _is_authorized(update) or not update.message:
         return
     await update.message.reply_text(
         "Job-Applier Cloud Bot is active!\n\n"
@@ -233,16 +253,14 @@ async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def status_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not update.effective_user or update.effective_user.id != _get_allowed_user_id():
-        return
-    if not update.message:
+    if not _is_authorized(update) or not update.message:
         return
     config = load_config()
     await update.message.reply_text(_format_tracker_stats(config.tracker_path))
 
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not update.effective_user or update.effective_user.id != _get_allowed_user_id():
+    if not _is_authorized(update):
         return
 
     msg = update.message
@@ -271,6 +289,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 media_mime = mime
 
         if media_bytes is not None and media_mime is not None:
+            from extractor import GeminiRunner
+
             config = load_config()
             gemini = GeminiRunner(
                 api_key=config.gemini_api_key,
@@ -309,16 +329,43 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await msg.reply_text(f"Error:\n{err_detail[:3500]}")
 
 
-def main() -> None:
-    bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-    if not bot_token:
-        raise RuntimeError("TELEGRAM_BOT_TOKEN is missing.")
-    _get_allowed_user_id()
-    webhook_url = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
-    webhook_secret = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "").strip() or None
-    port = int(os.environ.get("PORT", "10000"))
+def _build_tornado_app(bot: Any, update_queue: asyncio.Queue, secret_token: str | None) -> Any:
+    import tornado.web
+    from telegram.ext._utils.webhookhandler import TelegramHandler
 
-    app = ApplicationBuilder().token(bot_token).build()
+    class HealthHandler(tornado.web.RequestHandler):
+        def get(self) -> None:
+            self.set_status(200)
+            self.set_header("Content-Type", "application/json")
+            self.write('{"status":"ok"}')
+
+        def head(self) -> None:
+            self.set_status(200)
+
+    return tornado.web.Application(
+        [
+            (r"/", HealthHandler),
+            (r"/healthz/?", HealthHandler),
+            (
+                r"/webhook/?",
+                TelegramHandler,
+                {
+                    "bot": bot,
+                    "update_queue": update_queue,
+                    "secret_token": secret_token,
+                },
+            ),
+        ]
+    )
+
+
+def _build_application(bot_token: str):
+    app = (
+        ApplicationBuilder()
+        .token(bot_token)
+        .concurrent_updates(True)
+        .build()
+    )
     app.add_handler(CommandHandler("start", start_cmd))
     app.add_handler(CommandHandler("status", status_cmd))
     app.add_handler(
@@ -328,23 +375,70 @@ def main() -> None:
             handle_message,
         )
     )
+    return app
+
+
+async def _serve_webhook(
+    bot_token: str,
+    webhook_url: str,
+    port: int,
+    webhook_secret: str | None,
+) -> None:
+    from tornado.httpserver import HTTPServer
+
+    app = _build_application(bot_token)
+    stop_event = asyncio.Event()
+    loop = asyncio.get_running_loop()
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, stop_event.set)
+        except NotImplementedError:
+            pass
+
+    async with app:
+        await app.start()
+        tornado_app = _build_tornado_app(app.bot, app.update_queue, webhook_secret)
+        http_server = HTTPServer(tornado_app)
+        http_server.listen(port, address="0.0.0.0")
+        logger.info("Webhook & health server listening on 0.0.0.0:%s", port)
+
+        target_webhook = f"{webhook_url}/webhook"
+        for attempt in range(1, 4):
+            try:
+                await app.bot.set_webhook(url=target_webhook, secret_token=webhook_secret)
+                logger.info("Telegram webhook registered -> %s", target_webhook)
+                break
+            except Exception as exc:
+                logger.warning("set_webhook attempt %d/3 failed: %s", attempt, exc)
+                if attempt == 3:
+                    raise
+                await asyncio.sleep(2 * attempt)
+
+        try:
+            await stop_event.wait()
+        finally:
+            http_server.stop()
+            await http_server.close_all_connections()
+            await app.stop()
+
+
+def main() -> None:
+    bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    if not bot_token:
+        raise RuntimeError("TELEGRAM_BOT_TOKEN is missing.")
+    _get_allowed_user_id()
+    webhook_url = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+    webhook_secret = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "").strip() or None
+    port = int(os.environ.get("PORT", "10000"))
 
     if webhook_url:
-        logger.info("Starting webhook on port %s -> %s/webhook", port, webhook_url)
-        webhook_kwargs: dict = {
-            "listen": "0.0.0.0",
-            "port": port,
-            "url_path": "webhook",
-            "webhook_url": f"{webhook_url}/webhook",
-        }
-        if webhook_secret:
-            webhook_kwargs["secret_token"] = webhook_secret
-        app.run_webhook(**webhook_kwargs)
+        logger.info("Starting fast-boot webhook mode on port %s -> %s/webhook", port, webhook_url)
+        asyncio.run(_serve_webhook(bot_token, webhook_url, port, webhook_secret))
     else:
         logger.info("RENDER_EXTERNAL_URL not set; running polling mode")
-        app.run_polling()
+        _build_application(bot_token).run_polling()
 
 
 if __name__ == "__main__":
     main()
-
